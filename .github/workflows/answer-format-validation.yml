@@ -1,0 +1,20 @@
+name: Answer format validation
+on:
+  push:
+    branches: ['validation/**']
+permissions:
+  contents: read
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: '3.12'
+          enable-cache: true
+      - run: uv venv .venv-train --python 3.12
+      - run: uv pip install --python .venv-train/bin/python torch --index-url https://download.pytorch.org/whl/cpu
+      - run: uv pip install --python .venv-train/bin/python pytest==9.2.0 Pillow==13.0.0 PyYAML==6.0.4 pyarrow==26.0.1 huggingface_hub==2.7.0 datasets==5.2.0 transformers==5.27.0
+      - run: .venv-train/bin/python -m pytest -q train/tests/test_format.py train/tests/test_rewards.py
