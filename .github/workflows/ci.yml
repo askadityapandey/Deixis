@@ -1,22 +1,41 @@
-name: CI
-
+name: Demo board language validation
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-  pull_request:
-
-permissions: {}
-
+permissions:
+  contents: read
 jobs:
-  python:
-    permissions:
-      contents: read
-    uses: mertkayacs/.github/.github/workflows/ci-python.yml@67885d237bc897c4136e07c502684478f170ee4e # v2.3.0
-    with:
-      python-versions: '["3.11", "3.12"]'
-      install: python -m pip install -r data/requirements.txt pytest
-      test: python -m pytest -q data/tests
-      ruff: true
-      allow-test-failure: true
-      allow-lint-failure: true
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: demo
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          sparse-checkout: |
+            demo
+            bench/games
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with:
+          version: 10.32.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: demo/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm test
+      - run: pnpm build
+      - run: python3 -m pip install playwright==1.66.0
+      - run: python3 -m playwright install --with-deps chromium
+      - name: Browser regression
+        run: |
+          pnpm dev --host 127.0.0.1 > ../demo-vite.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid"' EXIT
+          for attempt in $(seq 1 60); do
+            if curl --silent --fail http://127.0.0.1:5173/ > /dev/null; then break; fi
+            sleep 1
+          done
+          python3 scripts/check-board-lang.py http://127.0.0.1:5173
